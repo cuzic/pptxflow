@@ -254,15 +254,23 @@ pytest -n 4
 ### Code Quality
 
 ```bash
-# Format code
-black src tests
-isort src tests
+# Format code with ruff (replaces black + isort)
+ruff format src tests
 
-# Lint code
+# Lint code with ruff
 ruff check src tests
 
-# Type check
+# Fix auto-fixable issues
+ruff check --fix src tests
+
+# Type check with pyright (recommended)
+pyright
+
+# Type check with mypy (alternative)
 mypy src
+
+# Run all checks
+ruff check src tests && ruff format --check src tests && pyright
 ```
 
 ### Project Structure
