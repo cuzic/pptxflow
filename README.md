@@ -7,11 +7,12 @@ Convert your PowerPoint presentations into professional videos with automated na
 ## Features
 
 - **PPTX to Video**: Convert PowerPoint slides to video format
-- **TTS Integration**: Support for Google Cloud TTS, Amazon Polly, and VOICEVOX
-- **Subtitle Generation**: Automatic SRT subtitle creation with precise timing
+- **TTS Integration**: NijiVoice Japanese TTS with word-level timestamps (MVP v0.1.0)
+- **Subtitle Generation**: Automatic SRT subtitle creation with precise word-level timing
 - **Batch Processing**: Efficient parallel processing with progress tracking
 - **Caching**: Smart caching to speed up repeated conversions
 - **Modular Pipeline**: Run individual stages or complete end-to-end pipeline
+- **Extensible Architecture**: Plugin-based TTS engine system for future integrations
 
 ## Requirements
 
@@ -157,21 +158,13 @@ Create a `config.yaml` file:
 ```yaml
 # TTS Engine Configuration
 engine:
-  type: google  # google, polly, or voicevox
+  type: nijivoice  # MVP v0.1.0: nijivoice
 
-  google:
-    voice: ja-JP-Neural2-B
-    language_code: ja-JP
-    speaking_rate: 1.0
-    pitch: 0.0
-
-  polly:
-    voice_id: Mizuki
-    engine: neural
-
-  voicevox:
-    base_url: http://localhost:50021
-    speaker_id: 1
+  nijivoice:
+    api_key: ${NIJIVOICE_API_KEY}
+    base_url: https://api.nijivoice.com/api/platform/v1
+    voice_id: "1"
+    speed: 1.0
 
 # Audio Settings
 audio:
@@ -212,7 +205,43 @@ parallel:
 
 ## TTS Engine Setup
 
-### Google Cloud TTS
+### NijiVoice (Primary - MVP v0.1.0)
+
+NijiVoice is a Japanese TTS service that provides high-quality voice synthesis with word-level timestamps, making it ideal for precise subtitle synchronization.
+
+**Setup:**
+
+1. Sign up for NijiVoice account at [NijiVoice Platform](https://nijivoice.com/)
+2. Obtain your API key from the dashboard
+3. Set the API key as an environment variable:
+
+```bash
+export NIJIVOICE_API_KEY="your-api-key-here"
+```
+
+4. Configure voice settings in `config.yaml`:
+
+```yaml
+engine:
+  type: nijivoice
+  nijivoice:
+    api_key: ${NIJIVOICE_API_KEY}
+    voice_id: "1"  # See NijiVoice documentation for available voices
+    speed: 1.0
+```
+
+**Features:**
+- Word-level timestamp support for precise subtitle alignment
+- High-quality Japanese voice synthesis
+- Multiple voice actor options
+- Speed and pitch control
+
+### Future TTS Engines (v0.2.0+)
+
+The architecture supports extensible TTS engine integration. Future versions will include:
+
+<details>
+<summary><strong>Google Cloud TTS</strong></summary>
 
 1. Create a Google Cloud project
 2. Enable the Text-to-Speech API
@@ -222,8 +251,10 @@ parallel:
 ```bash
 export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account.json"
 ```
+</details>
 
-### Amazon Polly
+<details>
+<summary><strong>Amazon Polly</strong></summary>
 
 1. Create an AWS account
 2. Configure AWS credentials:
@@ -235,8 +266,10 @@ export AWS_ACCESS_KEY_ID="your-access-key"
 export AWS_SECRET_ACCESS_KEY="your-secret-key"
 export AWS_DEFAULT_REGION="us-east-1"
 ```
+</details>
 
-### VOICEVOX
+<details>
+<summary><strong>VOICEVOX</strong></summary>
 
 Run VOICEVOX Engine locally with Docker:
 
@@ -244,6 +277,7 @@ Run VOICEVOX Engine locally with Docker:
 docker pull voicevox/voicevox_engine:cpu-ubuntu20.04-latest
 docker run --rm -p 50021:50021 voicevox/voicevox_engine:cpu-ubuntu20.04-latest
 ```
+</details>
 
 ## Development
 

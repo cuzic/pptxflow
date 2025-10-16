@@ -543,81 +543,182 @@ def concat_videos_in_batches(video_dir: Path, output: Path, batch_size: int = 50
 
 ## 3. TTS エンジン SDK
 
-### 3.1 Google Cloud Text-to-Speech
-
-| 項目 | 詳細 |
-|------|------|
-| ライブラリ | `google-cloud-texttospeech` 2.x |
-| 認証 | サービスアカウント JSON |
-| タイムスタンプ | SSML `<mark>` による timepoints（高精度） |
-| 料金 | $4/100万文字（Standard）、$16/100万文字（Neural2） |
-
-**主要機能:**
-- 日本語 Neural2 音声（最高品質）
-- SSML マークによる行境界タイムスタンプ
-- ピッチ・速度・音量調整
-
-**認証設定:**
-```bash
-export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account.json"
-```
-
-**推奨音声:**
-- `ja-JP-Neural2-B`: 男性（自然）
-- `ja-JP-Neural2-C`: 女性（柔らかい）
-- `ja-JP-Neural2-D`: 男性（力強い）
-
-### 3.2 Amazon Polly
-
-| 項目 | 詳細 |
-|------|------|
-| ライブラリ | `boto3` 1.x |
-| 認証 | AWS 認証情報（`~/.aws/credentials`） |
-| タイムスタンプ | SpeechMarks（sentence/word レベル） |
-| 料金 | $4/100万文字（Standard）、$16/100万文字（Neural） |
-
-**主要機能:**
-- Neural エンジン（Mizuki, Kazuha, Tomoko）
-- SpeechMarks による文・単語レベルタイムスタンプ
-- SSML サポート
-
-**制約:**
-- 日本語 Neural 音声は限定的（3 種類のみ）
-- SpeechMarks の精度は Google より低め
-
-**認証設定:**
-```bash
-aws configure
-# または
-export AWS_ACCESS_KEY_ID="..."
-export AWS_SECRET_ACCESS_KEY="..."
-```
-
-### 3.3 VOICEVOX Engine
+### 3.1 にじボイス（NijiVoice）**【初期実装対象】**
 
 | 項目 | 詳細 |
 |------|------|
 | ライブラリ | `requests` 2.x（HTTP API） |
-| 認証 | 不要（ローカル実行） |
-| タイムスタンプ | なし（文字数按分で代替） |
-| 料金 | 無料 |
+| 公式サイト | https://nijivoice.com/ |
+| 認証 | API キー |
+| タイムスタンプ | word レベルのタイムスタンプ対応 |
+| 料金 | 従量課金制 |
+
+**にじボイスを選んだ理由:**
+- 高品質な日本語音声合成
+- 豊富な日本語ボイスバリエーション
+- シンプルな REST API
+- word レベルのタイムスタンプ取得可能
+- 日本語に特化した自然な発音
 
 **主要機能:**
-- ローカル実行（クラウド料金不要）
-- 複数の日本語音声（四国めたん、春日部つむぎなど）
-- 速度・ピッチ・抑揚調整
+- 複数の日本語音声キャラクター
+- 感情表現・抑揚調整
+- 速度・ピッチ調整
+- タイムスタンプ付き音声合成
 
-**制約:**
-- タイムスタンプ取得不可
-- 品質は Google/Polly より劣る
-- GPU があると高速化
-
-**インストール:**
+**認証設定:**
 ```bash
-# Docker で実行
-docker pull voicevox/voicevox_engine:cpu-ubuntu20.04-latest
-docker run --rm -p 50021:50021 voicevox/voicevox_engine:cpu-ubuntu20.04-latest
+export NIJIVOICE_API_KEY="your-api-key"
 ```
+
+**主要 API:**
+```python
+import requests
+
+# 音声合成リクエスト
+def synthesize_audio(text: str, voice_id: str, api_key: str):
+    """にじボイスで音声合成"""
+    url = "https://api.nijivoice.com/v1/synthesis"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "text": text,
+        "voice_id": voice_id,
+        "speed": 1.0,
+        "pitch": 0.0,
+        "output_format": "mp3",
+        "with_timestamps": True  # タイムスタンプ取得
+    }
+
+    response = requests.post(url, headers=headers, json=payload)
+    response.raise_for_status()
+
+    result = response.json()
+    return {
+        "audio_data": result["audio"],  # Base64エンコード
+        "timestamps": result["timestamps"],  # word単位のタイムスタンプ
+        "duration": result["duration"]
+    }
+```
+
+**タイムスタンプ形式:**
+```python
+# にじボイスのタイムスタンプ例
+timestamps = [
+    {"word": "今日", "start": 0.0, "end": 0.5},
+    {"word": "の", "start": 0.5, "end": 0.6},
+    {"word": "プレゼンテーション", "start": 0.6, "end": 1.8},
+    {"word": "では", "start": 1.8, "end": 2.1},
+]
+```
+
+**実装の優先度:**
+- ✅ **MVP (v0.1.0)**: にじボイスのみ実装
+- 🔜 **v0.2.0以降**: 他のエンジン追加（プラグイン形式）
+
+### 3.2 TTS エンジンの拡張性設計
+
+**抽象基底クラス（`TTSEngine`）:**
+
+すべてのTTSエンジンは、共通インターフェースを実装します。
+
+```python
+from abc import ABC, abstractmethod
+from pathlib import Path
+from typing import Optional
+
+class TTSEngine(ABC):
+    """TTS エンジンの抽象基底クラス"""
+
+    @abstractmethod
+    def synthesize(
+        self,
+        text: str,
+        voice_id: str,
+        output_path: Path,
+        **kwargs
+    ) -> dict:
+        """
+        音声合成を実行
+
+        Returns:
+            {
+                "audio_path": Path,  # 生成された音声ファイルのパス
+                "duration": float,   # 音声の長さ（秒）
+                "timestamps": Optional[list[dict]],  # タイムスタンプ（あれば）
+            }
+        """
+        pass
+
+    @abstractmethod
+    def get_available_voices(self) -> list[str]:
+        """利用可能な音声IDのリストを取得"""
+        pass
+
+    @abstractmethod
+    def validate_config(self, config: dict) -> bool:
+        """設定の妥当性を検証"""
+        pass
+```
+
+**ファクトリパターン:**
+
+エンジンの選択は、ファクトリクラスで管理します。
+
+```python
+class TTSEngineFactory:
+    """TTS エンジンのファクトリ"""
+
+    _engines: dict[str, type[TTSEngine]] = {
+        "nijivoice": NijiVoiceEngine,  # MVP で実装
+        # 将来追加予定:
+        # "google": GoogleTTSEngine,
+        # "polly": PollyEngine,
+        # "voicevox": VoicevoxEngine,
+    }
+
+    @classmethod
+    def create(cls, engine_type: str, config: dict) -> TTSEngine:
+        """指定されたエンジンのインスタンスを生成"""
+        if engine_type not in cls._engines:
+            raise ValueError(f"Unknown engine: {engine_type}")
+
+        engine_class = cls._engines[engine_type]
+        return engine_class(config)
+
+    @classmethod
+    def register_engine(cls, name: str, engine_class: type[TTSEngine]):
+        """新しいエンジンを登録（プラグイン用）"""
+        cls._engines[name] = engine_class
+```
+
+### 3.3 将来サポート予定のエンジン
+
+初期バージョンでは実装しませんが、同じインターフェースで以下のエンジンもサポート可能：
+
+**Google Cloud Text-to-Speech:**
+- 高品質な Neural2 音声
+- SSML マークによるタイムスタンプ
+- ライブラリ: `google-cloud-texttospeech`
+- 実装クラス: `GoogleTTSEngine(TTSEngine)`
+
+**Amazon Polly:**
+- Neural エンジン対応
+- SpeechMarks によるタイムスタンプ
+- ライブラリ: `boto3`
+- 実装クラス: `PollyEngine(TTSEngine)`
+
+**VOICEVOX Engine:**
+- ローカル実行（無料）
+- 複数の日本語音声
+- ライブラリ: `requests`（HTTP API）
+- 実装クラス: `VoicevoxEngine(TTSEngine)`
+
+**カスタムエンジン:**
+- ユーザー独自のTTSエンジンも`TTSEngine`を継承すれば追加可能
+- `TTSEngineFactory.register_engine()`で登録
 
 ---
 
