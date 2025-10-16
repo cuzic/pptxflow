@@ -110,6 +110,170 @@ srt_text = srt.compose([sub])
 - ログコンテキスト自動引き継ぎ
 - パフォーマンス良好
 
+### 1.7 進捗表示
+
+| ライブラリ | バージョン | 用途 |
+|-----------|-----------|------|
+| **tqdm** | 4.x | プログレスバー、進捗表示 |
+
+**tqdm を使う理由:**
+- ユーザー体験の大幅な向上
+- 並列処理との相性が良い
+- 処理時間の見積もりが可能
+- ログとの併用が容易
+
+**主要 API:**
+```python
+from tqdm import tqdm
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+# 基本的な使い方
+for item in tqdm(items, desc="Processing"):
+    process(item)
+
+# 並列処理での使い方
+futures = {executor.submit(task, x): x for x in items}
+for future in tqdm(as_completed(futures), total=len(futures), desc="TTS synthesis"):
+    result = future.result()
+
+# 手動更新
+with tqdm(total=100, desc="Building slides") as pbar:
+    for i in range(100):
+        process_slide(i)
+        pbar.update(1)
+```
+
+**適用箇所:**
+- synth-audio: 音声合成（時間がかかる）
+- build-slide: 動画生成（CPU集約的）
+- export-png: PNG変換（スライド数が多い場合）
+
+### 1.8 リトライ処理
+
+| ライブラリ | バージョン | 用途 |
+|-----------|-----------|------|
+| **tenacity** | 8.x | リトライロジック、Exponential Backoff |
+
+**tenacity を使う理由:**
+- デコレータベースで簡潔
+- Exponential Backoff が組み込み
+- 例外種別ごとの制御が容易
+- リトライ条件を柔軟に設定可能
+
+**主要 API:**
+```python
+from tenacity import (
+    retry,
+    stop_after_attempt,
+    wait_exponential,
+    retry_if_exception_type,
+    before_sleep_log
+)
+import logging
+
+logger = logging.getLogger(__name__)
+
+# 基本的な使い方
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1.0, max=30),
+    retry=retry_if_exception_type((TTSEngineError, TimeoutError)),
+    before_sleep=before_sleep_log(logger, logging.WARNING)
+)
+def synthesize_audio(engine, text):
+    """最大3回リトライ、指数バックオフ"""
+    return engine.synthesize(text)
+
+# 詳細設定
+@retry(
+    stop=stop_after_attempt(5),
+    wait=wait_exponential(multiplier=1.0, min=1, max=60),
+    retry=retry_if_exception_type(TTSEngineError)
+)
+def call_tts_api(text):
+    # リトライ回数: 5回
+    # 待機時間: 1s → 2s → 4s → 8s → 16s (max 60s)
+    return api.call(text)
+```
+
+**代替案との比較:**
+
+| ライブラリ | 利点 | 欠点 | 選定 |
+|-----------|------|------|------|
+| tenacity | 多機能、デコレータ、active | やや重い | ✅ 採用 |
+| retry | 軽量、シンプル | 機能限定的 | ❌ |
+| retrying | 古い標準 | 保守性低下 | ❌ |
+
+**適用箇所:**
+- synth-audio: TTS API 呼び出し（ネットワークエラー）
+- export-png: LibreOffice 実行（稀に失敗）
+- build-slide: ffmpeg 実行（リソース不足時）
+
+### 1.9 メディア処理
+
+| ライブラリ | バージョン | 用途 |
+|-----------|-----------|------|
+| **ffmpeg-python** | 0.2.x | ffprobe/ffmpeg の Python インターフェース |
+
+**ffmpeg-python を使う理由:**
+- subprocess の直接実行より安全
+- Python 的な API（辞書で結果取得）
+- エラーハンドリングが容易
+- JSON パースを自動化
+
+**主要 API:**
+```python
+import ffmpeg
+
+# 音声長の取得（resolve-srt で使用）
+def get_audio_duration(audio_path: Path) -> float:
+    """ffmpeg-python で音声長を取得"""
+    probe = ffmpeg.probe(str(audio_path))
+    duration = float(probe['format']['duration'])
+    return duration
+
+# 動画情報の取得（build-slide で検証に使用）
+def get_video_info(video_path: Path) -> dict:
+    """動画の詳細情報を取得"""
+    probe = ffmpeg.probe(str(video_path))
+    video_stream = next(
+        (s for s in probe['streams'] if s['codec_type'] == 'video'),
+        None
+    )
+    audio_stream = next(
+        (s for s in probe['streams'] if s['codec_type'] == 'audio'),
+        None
+    )
+    return {
+        'duration': float(probe['format']['duration']),
+        'video_codec': video_stream['codec_name'] if video_stream else None,
+        'audio_codec': audio_stream['codec_name'] if audio_stream else None,
+        'width': video_stream['width'] if video_stream else None,
+        'height': video_stream['height'] if video_stream else None,
+    }
+
+# 音声形式の検出（resolve-srt で使用）
+def detect_audio_format(audio_path: Path) -> str:
+    """音声ファイルの形式を検出"""
+    probe = ffmpeg.probe(str(audio_path))
+    codec = probe['streams'][0]['codec_name']
+    return codec  # 'mp3', 'pcm_s16le' など
+```
+
+**代替案との比較:**
+
+| 方法 | 利点 | 欠点 | 選定 |
+|------|------|------|------|
+| ffmpeg-python | Python的、簡潔、保守性高 | 小さな依存追加 | ✅ 採用 |
+| subprocess 直実行 | 依存なし | JSON パース手動、エラー処理複雑 | ❌ |
+| PyAV | より高機能 | 重い、C拡張 | ❌ |
+| pymediainfo | MediaInfo専用 | ffmpeg と二重依存 | ❌ |
+
+**適用箇所:**
+- resolve-srt: 音声長の取得（ステップ3）
+- build-slide: 動画の検証（ステップ5）
+- synth-audio: 生成音声の長さ確認（ステップ5）
+
 ---
 
 ## 2. 外部ツール依存
