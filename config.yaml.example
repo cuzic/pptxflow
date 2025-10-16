@@ -1,0 +1,117 @@
+# pptxflow Configuration File Example
+# Copy this file to config.yaml and customize for your setup
+
+# TTS Engine Configuration
+engine:
+  # Choose one: google, polly, voicevox
+  type: google
+
+  # Google Cloud Text-to-Speech
+  google:
+    voice: ja-JP-Neural2-B  # Voice ID (see: https://cloud.google.com/text-to-speech/docs/voices)
+    language_code: ja-JP
+    speaking_rate: 1.0      # 0.25 to 4.0 (1.0 = normal speed)
+    pitch: 0.0              # -20.0 to 20.0 (0.0 = normal pitch)
+    volume_gain_db: 0.0     # -96.0 to 16.0 (0.0 = normal volume)
+
+  # Amazon Polly
+  polly:
+    voice_id: Mizuki        # Voice ID (Mizuki, Kazuha, Tomoko)
+    engine: neural          # neural or standard
+    language_code: ja-JP
+    speech_rate: 100%       # 20% to 200%
+
+  # VOICEVOX (Local TTS)
+  voicevox:
+    base_url: http://localhost:50021
+    speaker_id: 1           # 0-46 (see speaker list in VOICEVOX)
+    speed_scale: 1.0        # 0.5 to 2.0
+    pitch_scale: 0.0        # -0.15 to 0.15
+    intonation_scale: 1.0   # 0.0 to 2.0
+
+# Audio Settings
+audio:
+  format: mp3               # mp3 or wav
+  bitrate: 128k             # For MP3: 64k, 128k, 192k, 256k, 320k
+  sample_rate: 44100        # 22050, 44100, 48000
+  channels: 1               # 1 (mono) or 2 (stereo)
+
+# Video Settings
+video:
+  fps: 30                   # Frames per second
+  resolution:
+    width: 1920             # Video width (auto-detected from PNG if not set)
+    height: 1080            # Video height (auto-detected from PNG if not set)
+  codec: libx264            # Video codec
+  preset: medium            # ultrafast, superfast, veryfast, faster, fast, medium, slow, slower, veryslow
+  crf: 23                   # Constant Rate Factor (0-51, lower = better quality)
+  pixel_format: yuv420p     # Pixel format for compatibility
+
+# Subtitle Settings
+subtitle:
+  enabled: true             # Enable subtitle rendering
+  mode: burn                # burn (hardcoded) or soft (embedded)
+
+  # Burn-in subtitle styling (when mode = burn)
+  font: Arial
+  font_size: 24
+  color: white              # Color name or hex (#FFFFFF)
+  bg_color: black@0.5       # Background color with alpha (0.0-1.0)
+  position: bottom          # top, middle, bottom
+  margin: 20                # Margin from edge in pixels
+
+  # Soft subtitle settings (when mode = soft)
+  soft_codec: mov_text      # Subtitle codec for soft subtitles
+
+# Cache Settings
+cache:
+  enabled: true
+  dir: out/cache
+  ttl: 86400                # Time to live in seconds (86400 = 24 hours)
+
+  # Per-stage cache control
+  stages:
+    export_png: true
+    extract_srt: true
+    synth_audio: true
+
+# Retry Settings (for TTS API calls and external tools)
+retry:
+  max_retries: 3
+  base_delay: 1.0           # Initial delay in seconds
+  max_delay: 60.0           # Maximum delay in seconds
+  exponential_base: 2.0     # Exponential backoff multiplier
+
+# Parallel Processing
+parallel:
+  max_workers: 4            # Number of parallel workers (null = CPU count)
+
+# Output Directory Structure
+output:
+  base_dir: out
+  dirs:
+    png: slides_png
+    srt: srt
+    audio: audio
+    marks: marks            # Timestamp marks (Google/Polly only)
+    video: video
+    cache: cache
+
+# Logging
+logging:
+  level: INFO               # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  format: json              # json or console
+  file: null                # Log file path (null = stdout only)
+
+# LibreOffice Settings (for PPTX to PNG conversion)
+libreoffice:
+  binary: soffice           # LibreOffice binary name
+  timeout: 300              # Timeout in seconds per slide
+  dpi: 150                  # Export DPI (higher = better quality, slower)
+
+# FFmpeg Settings
+ffmpeg:
+  binary: ffmpeg
+  ffprobe_binary: ffprobe
+  global_options: []        # Additional global ffmpeg options
+  overwrite: true           # Overwrite output files
