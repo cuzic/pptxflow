@@ -1,0 +1,205 @@
+[project]
+name = "pptxflow"
+version = "0.1.0"
+description = "PowerPoint to Video with TTS and Subtitles"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "pptxflow contributors" }
+]
+keywords = ["powerpoint", "video", "tts", "subtitles", "presentation"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Office/Business",
+]
+
+dependencies = [
+    # CLI & Configuration
+    "click>=8.1,<9.0",
+    "pyyaml>=6.0,<7.0",
+    "pydantic>=2.0,<3.0",
+
+    # PPTX & SRT Processing
+    "python-pptx>=0.6.21,<0.7.0",
+    "srt>=3.5,<4.0",
+
+    # Logging & Progress
+    "structlog>=23.0,<24.0",
+    "tqdm>=4.66,<5.0",
+
+    # Retry & Media Processing
+    "tenacity>=8.2,<9.0",
+    "ffmpeg-python>=0.2,<0.3",
+
+    # Cache & File Operations
+    "diskcache>=5.6,<6.0",
+    "send2trash>=1.8,<2.0",
+    "more-itertools>=10.1,<11.0",
+
+    # HTTP client for VOICEVOX
+    "requests>=2.31,<3.0",
+]
+
+[project.optional-dependencies]
+# TTS Engine SDKs
+google = ["google-cloud-texttospeech>=2.14,<3.0"]
+polly = ["boto3>=1.28,<2.0"]
+all = [
+    "google-cloud-texttospeech>=2.14,<3.0",
+    "boto3>=1.28,<2.0",
+]
+
+# Development dependencies
+dev = [
+    "pytest>=7.0,<8.0",
+    "pytest-cov>=4.0,<5.0",
+    "pytest-mock>=3.0,<4.0",
+    "pytest-xdist>=3.0,<4.0",
+    "pytest-timeout>=2.0,<3.0",
+    "black>=23.0,<24.0",
+    "ruff>=0.1,<0.2",
+    "mypy>=1.5,<2.0",
+    "isort>=5.0,<6.0",
+]
+
+[project.scripts]
+pptxflow = "pptxflow.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/cuzic/pptxflow"
+Documentation = "https://github.com/cuzic/pptxflow/tree/main/docs"
+Repository = "https://github.com/cuzic/pptxflow"
+Issues = "https://github.com/cuzic/pptxflow/issues"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=7.0,<8.0",
+    "pytest-cov>=4.0,<5.0",
+    "pytest-mock>=3.0,<4.0",
+    "pytest-xdist>=3.0,<4.0",
+    "pytest-timeout>=2.0,<3.0",
+    "black>=23.0,<24.0",
+    "ruff>=0.1,<0.2",
+    "mypy>=1.5,<2.0",
+    "isort>=5.0,<6.0",
+]
+
+[tool.black]
+line-length = 100
+target-version = ['py310']
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  # directories
+  \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | build
+  | dist
+)/
+'''
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "N",   # pep8-naming
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+]
+ignore = [
+    "E501",  # line too long (handled by black)
+]
+
+[tool.ruff.per-file-ignores]
+"__init__.py" = ["F401"]  # unused imports in __init__.py
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_any_generics = true
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_no_return = true
+follow_imports = "normal"
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+module = [
+    "pptx.*",
+    "google.cloud.*",
+    "boto3.*",
+    "ffmpeg.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = [
+    "-ra",
+    "-q",
+    "--strict-markers",
+    "--strict-config",
+    "--cov=src/pptxflow",
+    "--cov-report=term-missing",
+    "--cov-report=html",
+]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "unit: marks tests as unit tests",
+]
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "*/tests/*",
+    "*/__pycache__/*",
+    "*/.venv/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+    "class .*\\bProtocol\\):",
+    "@(abc\\.)?abstractmethod",
+]
+
+[tool.isort]
+profile = "black"
+line_length = 100
+known_first_party = ["pptxflow"]

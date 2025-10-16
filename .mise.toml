@@ -1,0 +1,9 @@
+# mise configuration for pptxflow
+# https://mise.jdx.dev/
+
+[tools]
+python = "3.13.6"  # Python 3.10+ required, using 3.13.6
+
+[env]
+# Virtual environment location (uv will use this)
+_.python.venv = { path = ".venv", create = true }
