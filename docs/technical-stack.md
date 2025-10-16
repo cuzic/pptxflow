@@ -653,8 +653,18 @@ pydantic = "^2.0"
 python-pptx = "^0.6.21"
 srt = "^3.5"
 
-# ロギング
+# ロギング & 進捗表示
 structlog = "^23.0"
+tqdm = "^4.66"
+
+# リトライ & メディア処理
+tenacity = "^8.2"
+ffmpeg-python = "^0.2"
+
+# キャッシュ & ファイル操作
+diskcache = "^5.6"
+send2trash = "^1.8"
+more-itertools = "^10.1"
 
 # TTS エンジン SDK (オプション)
 google-cloud-texttospeech = {version = "^2.14", optional = true}
@@ -938,9 +948,10 @@ pptxflow/
 
 ---
 
-**ドキュメントバージョン:** 1.0
+**ドキュメントバージョン:** 1.1
 **最終更新日:** 2025-10-16
 **変更履歴:**
+- v1.1 (2025-10-16): 6つの新規ライブラリ追加（tqdm, tenacity, ffmpeg-python, diskcache, send2trash, more-itertools）
 - v1.0 (2025-10-16): 初版作成
 
 **関連ドキュメント:** [design.md](design.md), [architecture.md](architecture.md)
