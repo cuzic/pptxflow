@@ -274,6 +274,227 @@ def detect_audio_format(audio_path: Path) -> str:
 - build-slide: 動画の検証（ステップ5）
 - synth-audio: 生成音声の長さ確認（ステップ5）
 
+### 1.10 キャッシュ管理
+
+| ライブラリ | バージョン | 用途 |
+|-----------|-----------|------|
+| **diskcache** | 5.x | ディスクベースのキャッシュ、TTL 管理 |
+
+**diskcache を使う理由:**
+- TTL（有効期限）をネイティブサポート
+- スレッドセーフ
+- シンプルな dict 風 API
+- 自動クリーンアップ機能
+
+**主要 API:**
+```python
+import diskcache as dc
+from pathlib import Path
+
+# キャッシュの初期化
+cache = dc.Cache('out/cache/png')
+
+# 基本的な使い方
+cache_key = f"{pptx_hash}_{config_hash}"
+
+# キャッシュの読み取り
+if cache_key in cache:
+    cached_result = cache[cache_key]
+    logger.info("Cache hit")
+    return cached_result
+
+# キャッシュの書き込み（TTL: 24時間）
+result = expensive_operation()
+cache.set(cache_key, result, expire=86400)
+
+# キャッシュのクリア
+cache.clear()
+
+# 統計情報
+print(f"Cache size: {cache.volume()}")  # バイト数
+print(f"Items: {len(cache)}")            # 項目数
+
+# FanoutCache（並列処理対応）
+cache = dc.FanoutCache('out/cache/audio', shards=4)
+```
+
+**代替案との比較:**
+
+| ライブラリ | 利点 | 欠点 | 選定 |
+|-----------|------|------|------|
+| diskcache | TTL自動管理、スレッドセーフ、簡潔 | - | ✅ 採用 |
+| functools.lru_cache | 標準ライブラリ | メモリのみ、永続化なし | ❌ |
+| joblib.Memory | scikit-learn系と相性良 | やや重い | ❌ |
+| 手作り | カスタマイズ容易 | TTL管理が複雑、バグリスク | ❌ |
+
+**適用箇所:**
+- export-png: PNG変換結果のキャッシュ（PPTX + config のハッシュをキーに）
+- synth-audio: 音声合成結果のキャッシュ（テキスト + 音声設定のハッシュをキーに）
+- extract-srt: SRT抽出結果のキャッシュ（軽量だが、頻繁に変わらない場合）
+
+**実装例:**
+```python
+import diskcache as dc
+import hashlib
+
+class CacheManager:
+    def __init__(self, cache_dir: Path, ttl: int = 86400):
+        self.cache = dc.Cache(str(cache_dir))
+        self.ttl = ttl
+
+    def get_cache_key(self, data: dict) -> str:
+        """辞書からキャッシュキーを生成"""
+        import json
+        serialized = json.dumps(data, sort_keys=True)
+        return hashlib.sha256(serialized.encode()).hexdigest()
+
+    def get(self, key: str):
+        """キャッシュ取得"""
+        return self.cache.get(key)
+
+    def set(self, key: str, value, ttl: int = None):
+        """キャッシュ保存"""
+        expire = ttl or self.ttl
+        self.cache.set(key, value, expire=expire)
+
+    def clear(self):
+        """全キャッシュクリア"""
+        self.cache.clear()
+```
+
+### 1.11 安全なファイル削除
+
+| ライブラリ | バージョン | 用途 |
+|-----------|-----------|------|
+| **send2trash** | 1.x | ファイルをゴミ箱に移動 |
+
+**send2trash を使う理由:**
+- `unlink()` による即座の削除を回避
+- ユーザーが誤削除から復旧可能
+- クロスプラットフォーム対応（Windows/macOS/Linux）
+- デバッグ時に便利
+
+**主要 API:**
+```python
+from send2trash import send2trash
+from pathlib import Path
+
+# ファイルをゴミ箱へ移動
+cache_file = Path("out/cache/old_file.png")
+send2trash(str(cache_file))
+logger.info(f"Moved to trash: {cache_file}")
+
+# ディレクトリもゴミ箱へ移動可能
+send2trash("out/cache/expired/")
+
+# 複数ファイルをまとめて移動
+old_files = [str(f) for f in cache_dir.glob("*.old")]
+if old_files:
+    send2trash(old_files)
+```
+
+**使用箇所:**
+- キャッシュクリーンアップ（期限切れファイル削除時）
+- 一時ファイルの削除
+- デバッグモード時のファイル削除
+
+**実装例:**
+```python
+from send2trash import send2trash
+from pathlib import Path
+from datetime import datetime, timedelta
+
+def cleanup_expired_cache(cache_dir: Path, ttl: timedelta):
+    """期限切れキャッシュをゴミ箱へ移動"""
+    now = datetime.now()
+
+    for cache_file in cache_dir.rglob('*'):
+        if not cache_file.is_file():
+            continue
+
+        file_age = now - datetime.fromtimestamp(cache_file.stat().st_mtime)
+
+        if file_age > ttl:
+            try:
+                send2trash(str(cache_file))
+                logger.info(f"Removed expired cache: {cache_file.name}")
+            except Exception as e:
+                logger.warning(f"Failed to remove {cache_file}: {e}")
+```
+
+**注意事項:**
+- 本番環境では `unlink()` の方が確実（ゴミ箱が満杯の場合のエラー回避）
+- デバッグモードでは `send2trash` を使用、本番では設定で切り替え可能に
+
+### 1.12 バッチ処理
+
+| ライブラリ | バージョン | 用途 |
+|-----------|-----------|------|
+| **more-itertools** | 10.x | イテレータの拡張ユーティリティ |
+
+**more-itertools を使う理由:**
+- 大量ファイル処理時のメモリ効率向上
+- バッチ処理、チャンク処理が簡潔
+- 標準ライブラリ itertools の拡張
+
+**主要 API:**
+```python
+from more_itertools import batched, chunked, divide
+
+# バッチ処理（グループ化）
+files = list(out_dir.glob('slide_*.mp4'))
+for batch in batched(files, 5):
+    # 5個ずつ処理
+    process_batch(batch)
+
+# チャンク処理（固定サイズ分割）
+large_list = range(1000)
+for chunk in chunked(large_list, 100):
+    # 100個ずつ処理
+    process_chunk(chunk)
+
+# 均等分割
+items = range(100)
+for group in divide(4, items):
+    # 4グループに均等分割（25個ずつ）
+    process_group(list(group))
+```
+
+**適用箇所:**
+- concat: 大量の動画を複数回に分けて連結（メモリ節約）
+- build-slide: スライドをバッチ処理（並列度の制御）
+- キャッシュクリーンアップ: 大量ファイルを少しずつ削除
+
+**実装例:**
+```python
+from more_itertools import batched
+from pathlib import Path
+import ffmpeg
+
+def concat_videos_in_batches(video_dir: Path, output: Path, batch_size: int = 50):
+    """大量の動画をバッチ連結"""
+    video_files = sorted(video_dir.glob('slide_*.mp4'))
+
+    if len(video_files) <= batch_size:
+        # バッチ不要
+        concat_all_videos(video_files, output)
+        return
+
+    # バッチごとに連結
+    intermediate_videos = []
+    for i, batch in enumerate(batched(video_files, batch_size)):
+        intermediate_output = video_dir / f"batch_{i:03d}.mp4"
+        concat_all_videos(list(batch), intermediate_output)
+        intermediate_videos.append(intermediate_output)
+
+    # 最終連結
+    concat_all_videos(intermediate_videos, output)
+
+    # 中間ファイル削除
+    for f in intermediate_videos:
+        f.unlink()
+```
+
 ---
 
 ## 2. 外部ツール依存
