@@ -28,6 +28,24 @@ Convert your PowerPoint presentations into professional videos with automated na
 
 ## Quick Start
 
+### Option 1: Using Dev Container (Recommended)
+
+The easiest way to get started is using VS Code Dev Containers. All dependencies are pre-installed:
+
+**Requirements:**
+- [Docker Desktop](https://www.docker.com/products/docker-desktop)
+- [VS Code](https://code.visualstudio.com/)
+- [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+
+**Steps:**
+1. Clone the repository
+2. Open in VS Code
+3. Click "Reopen in Container" when prompted (or use Command Palette: `Dev Containers: Reopen in Container`)
+4. Wait for the container to build and setup (~5-10 minutes first time)
+5. Start coding! All tools are ready (Python, LibreOffice, FFmpeg, uv, mise)
+
+### Option 2: Local Installation
+
 ### 1. Install System Dependencies
 
 **Ubuntu/Debian:**
