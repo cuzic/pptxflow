@@ -34,7 +34,6 @@ uv.lock
 .python-version
 
 # IDEs
-.vscode/
 .idea/
 *.swp
 *.swo
@@ -53,7 +52,12 @@ cache/
 *.wav
 *.png
 *.srt
-*.json
+# Exclude generated JSON files in output directories
+out/**/*.json
+cache/**/*.json
+# But keep config and settings files
+!pyrightconfig.json
+!.vscode/*.json
 
 # Logs
 *.log
@@ -62,6 +66,11 @@ cache/
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Type checking and linting
+.mypy_cache/
+.ruff_cache/
+.pyright/
 
 # Documentation builds
 docs/_build/
